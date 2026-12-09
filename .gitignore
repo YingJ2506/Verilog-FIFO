@@ -1,0 +1,63 @@
+# ===== FIFO_1 Project Gitignore =====
+
+# --- Simulation Artifacts (local run only) ---
+sim/logs/
+sim/*.log
+sim/*.vcd
+sim/*.fst
+sim/*.vpd
+sim/*.shm/
+sim/*.trn/
+sim/*.ac0/
+simv/
+*.daidir/
+
+# --- Local Private Reference (never commit) ---
+local_ref/
+
+# --- Large Binary Files ---
+*.pptx
+*.docx
+*.xlsx
+*.pdf
+*.mp4
+*.avi
+*.mov
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# --- IDE / Editor ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-workspace
+*.sublime-project
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# --- Temporary ---
+*.tmp
+*.temp
+temp/
+tmp/
+*.bak
+*~
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/

@@ -1,0 +1,162 @@
+# EDA Playground Template - FIFO Project
+# Copy to https://www.edaplayground.com/
+# Settings: SystemVerilog, Icarus Verilog + EPWave
+
+# ============================================================
+# RTL: fifo_rtl.sv (copy entire file)
+# ============================================================
+
+# ============================================================
+# TB: fifo_tb.sv (copy entire file, set MODE below)
+# ============================================================
+
+# ============================================================
+# MODE Selection (uncomment one)
+# ============================================================
+
+# MODE = 0: Directed tests (fast, smoke test)
+`define MODE 0
+
+# MODE = 1: Constrained random (stress, overnight)
+# `define MODE 1
+
+# ============================================================
+# Common TB Wrapper (if needed to override MODE)
+# ============================================================
+module fifo_tb_wrapper;
+    // Override MODE here if needed
+    // localparam MODE = 1;
+
+    // Instantiate actual TB
+    fifo_tb #(
+        .MODE (MODE)
+    ) u_tb ();
+endmodule
+
+# ============================================================
+# Simulation Control
+# ============================================================
+# Run time: Directed ~5000 cycles, Random ~100000 cycles
+# Icarus: +define+MODE=1 for random (or edit TB parameter)
+# Assertions: Add -assert svaext to compile args
+
+# ============================================================
+# Quick Start Commands
+# ============================================================
+# 1. Paste rtl/fifo_rtl.sv → Design pane
+# 2. Paste tb/fifo_tb.sv + this wrapper → Testbench pane
+# 3. Compile args: -assert svaext -g2012
+# 4. Run → EPWave for waveforms, Console for PASS/FAIL
+
+# ============================================================
+# Expected Console Output (MODE=0)
+# ============================================================
+# *** FIFO Directed Test Start ***
+# Reset Test: PASS
+# Write Test: PASS
+# Read Test: PASS
+# Simultaneous Write/Read: PASS
+# Overflow Test: PASS (overflow_count=1)
+# Underflow Test: PASS (underflow_count=1)
+# Reset During Active: PASS
+# Idle Test: PASS
+# *** All Directed Tests PASSED ***
+
+# ============================================================
+# Expected Console Output (MODE=1)
+# ============================================================
+# *** FIFO Random Test Start ***
+# Running 100000 cycles...
+# Cycle 10000: overflow_count=3, underflow_count=2
+# Cycle 50000: overflow_count=12, underflow_count=8
+# Cycle 100000: overflow_count=25, underflow_count=19
+# Assertions: 0 failures
+# Coverage: N/A (Icarus) — use VCS/Questa for covergroup
+# *** Random Test COMPLETED ***
+
+# ============================================================
+# Python Log Analysis (Post-Sim)
+# ============================================================
+# 1. Save EPWave log as fifo_log.txt (or use $fwrite in TB)
+# 2. Run: python ../py/fifo_verify.py fifo_log.txt
+# 3. Output: violations (if any), event counts, timestamps
+
+# ============================================================
+# Waveform Signals to Watch (EPWave)
+# ============================================================
+# clk, rst_n
+# wt_en, rd_en, din
+# wt_p, rd_p, ct
+# full, empty
+# dout
+# overflow, underflow (pulse!)
+# state (enum: IDLE/READ_ONLY/WRITE_ONLY/WRITE_READ)
+
+# ============================================================
+# Common Issues & Fixes
+# ============================================================
+# 1. Compile error "covergroup not supported"
+#    → Icarus ignores covergroup; use VCS/Questa for coverage
+# 2. Assertions not firing
+#    → Add -assert svaext to compile args
+# 3. Simulation hangs / timeout
+#    → Check for combinational loops, reduce max cycles
+# 4. Overflow/underflow not counting
+#    → Check pre_overflow/pre_underflow edge detection in TB
+# 4. Random mode same results every run
+#    → Icarus $urandom seed fixed; use +define+SEED=12345
+
+# ============================================================
+# Parameter Sweep (Manual)
+# ============================================================
+# Test different configurations by changing parameters:
+# DATA_WIDTH=8, DEPTH=16  (default)
+# DATA_WIDTH=16, DEPTH=32
+# DATA_WIDTH=32, DEPTH=8
+# DATA_WIDTH=8, DEPTH=100 (non-power-of-2)
+
+# ============================================================
+# Regression Script (Python)
+# ============================================================
+# Save as run_regression.py:
+#
+# import subprocess
+# configs = [
+#     {"DATA_WIDTH": 8, "DEPTH": 16},
+#     {"DATA_WIDTH": 16, "DEPTH": 32},
+#     {"DATA_WIDTH": 32, "DEPTH": 64},
+# ]
+# for c in configs:
+#     cmd = f"iverilog -g2012 -assert svaext -DDATA_WIDTH={c['DATA_WIDTH']} -DDEPTH={c['DEPTH']} rtl/fifo_rtl.sv tb/fifo_tb.sv -o simv"
+#     result = subprocess.run(cmd, shell=True, capture_output=True)
+#     if result.returncode != 0:
+#         print(f"FAIL: {c}")
+#     else:
+#         run_result = subprocess.run("./simv", capture_output=True)
+#         if "PASSED" in run_result.stdout.decode():
+#             print(f"PASS: {c}")
+#         else:
+#             print(f"FAIL: {c}")
+#
+# Run: python run_regression.py
+
+# ============================================================
+# Coverage (VCS/Questa Only)
+# ============================================================
+# vcs -sverilog -assert svaext -cm line+cond+fsm+tgl -cm_hier ./*.sv
+# ./simv -cm line+cond+fsm+tgl -cm_name test1
+# urg -dir simv.vdb -report coverage_report
+# Open coverage_report/dashboard.html
+
+# ============================================================
+# Assertion Compile Args
+# ============================================================
+# Icarus: -assert svaext -g2012
+# VCS: -assert svaext -sverilog
+# Questa: -assertdebug -sv
+
+# ============================================================
+# Useful $display Formats (for Debug)
+# ============================================================
+# Time: %0t | State: %s | ct: %0d | full: %b | empty: %b | wt_p: %0d | rd_p: %0d
+# $display("%0t | State: %s | ct: %0d | full: %b | empty: %b", $time, state.name(), ct, full, empty);
