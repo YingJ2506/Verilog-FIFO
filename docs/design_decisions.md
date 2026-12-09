@@ -9,7 +9,7 @@
 | DD-FIFO-003 | Pointer Update: Pre-Judge Then Act | ✅ Done | 2025-08 |
 | DD-FIFO-004 | Overflow/Underflow: Pulse (Not Level) | ✅ Done | 2025-08 |
 | DD-FIFO-005 | Output Register + Assign Separation | ✅ Done | 2025-07 |
-| DD-FIFO-005 | TB Dual-Mode: `MODE` Parameter | ✅ Done | 2025-08 |
+| DD-FIFO-006 | TB Dual-Mode: `MODE` Parameter | ✅ Done | 2025-08 |
 | DD-FIFO-007 | Python Log Analysis as Safety Net | ✅ Done | 2025-09 |
 | DD-FIFO-008 | Covergroup Written (Tool-Gated) | ✅ Done | 2025-08 |
 | DD-FIFO-009 | Async Migration: Gray Code + Dual-Flop | 📋 Planned | F-01 |
