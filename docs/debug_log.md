@@ -1,5 +1,7 @@
 # Debug Log - FIFO Project
 
+> **⚠️ 版本提示**：本文檔記錄 **同步 FIFO v1.0~v2.0 (v2.0-fifo-sync)** 除錯過程 (DBG-FIFO-001~006)。非同步 Gray-code FIFO (v2.0-fifo-async-gray) 除錯記錄見 `local_ref/async_fifo_gray_pointer_learning_2026-12-09.md`、`WORKLOG.md` 2026-12-09/12-12。
+
 ## Debug Index
 
 | ID | Date | Version | Module | Symptom | Root Cause | Fix |

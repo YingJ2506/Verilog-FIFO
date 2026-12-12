@@ -2,15 +2,34 @@
 
 All notable changes documented per [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] - v2.0 Development Head (Async Gray-code)
+## [2.1.0] - 2026-12-12 - Tag: v2.0-fifo-async-gray
 
-### Planned
-- Async dual-clock (`wr_clk`/`rd_clk`) with Gray code pointers
-- Dual-flop synchronizers for cross-domain pointer passing
-- Full parameterization (`DEPTH` non-power-of-2, `ASYNC` mode switch)
-- SVA `assert property` suite + `covergroup` functional coverage
-- SystemVerilog `interface` + `modport` + `logic` rewrite
-- Weighted random regression + multi-seed Python script
+### Added
+- **Async Dual-Clock FIFO**: `wt_clk`/`rd_clk` independent clock domains
+- **Gray Code Pointers**: Binary local pointers (`wbin`/`rbin`) for memory addressing/increment; Gray pointers (`wgray`/`rgray`) for cross-domain synchronization
+- **Dual-Flop Synchronizers**: `rgray → rgray_f1 → rgray_f2` (to write domain), `wgray → wgray_f1 → wgray_f2` (to read domain)
+- **CDC-Safe Full/Empty**: `full_next` via MSB-inverted Gray comparison; `empty_next` via Gray equality; updated every local clock edge
+- **Per-Domain Reset Synchronizers**: 2-FF reset sync (`wt_rst_sync_n`/`rd_rst_sync_n`) with async assert / sync deassert
+- **Pulse Overflow/Underflow**: Single-cycle pulse on blocked write/read; edge-detect counting in TB
+- **Registered Output**: `dout_r` + `assign dout = dout_r` — glitch-free, 1-cycle latency
+- **DEPTH Validation**: Elaborate-time `$fatal` if not power of 2 or < 4
+- **Parameterization**: `WIDTH`, `DEPTH`, auto-computed `ADDR_BITS=$clog2(DEPTH)`, `PTR_BITS=ADDR_BITS+1`
+- **SVA Assertions**: Pointer address bounds (`wbin[ADDR_BITS-1:0] < DEPTH`, `rbin[ADDR_BITS-1:0] < DEPTH`)
+- **Dual-Domain TB**: 100MHz/71.43MHz clocks; directed tests (reset, basic, ovf/udf, wrap, stress); per-domain reset tasks; Gray/sync observation display
+- **Random/Concurrent Tests**: `random_test`, `concurrent read/write`, `reset-in-process` (commented, ready to enable)
+
+### Fixed
+- **Reset Synchronizer Sensitivity**: Downstream blocks now use synced reset (`wt_rst_sync_n`/`rd_rst_sync_n`) in sensitivity list
+- **Gray Pointer as Address**: Corrected to use binary pointer LSBs for memory indexing
+- **Flag Update Timing**: `full`/`empty` updated every cycle, not only on `fire`
+- **Full Condition Formula**: Standard MSB-inverted Gray comparison for power-of-2 depth
+- **DEPTH Guard Condition**: Fixed inverted logic (now fatal on invalid depth)
+
+### Changed
+- Module rename: `afifo_rtl_1` → `afifo_rtl`, `afifo_tb_1` → `afifo_tb`
+- File rename: `fifo_rtl.sv` → `afifo_rtl.sv`, `fifo_tb.sv` → `afifo_tb.sv`
+- Reset interface: active-high `wt_rst`/`rd_rst` → active-low `wt_rst_n`/`rd_rst_n`
+- Pointer scheme: Binary counter crossing → Binary local + Gray cross-domain
 
 ## [2.0.0] - 2025-11-02 - Tag: v2.0-fifo-sync
 
@@ -85,8 +104,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 | Tag | Commit | Description |
 |-----|--------|-------------|
 | `v1.0-fifo-sync` | <initial> | Baseline: Verilog sync FIFO + basic TB |
-| `v2.0-fifo-sync` | (this release) | Parameterized, FSM, assertions, random TB, Python analysis |
-| `v2.0-fifo-async-gray` | (planned) | Async dual-clock, Gray code, SVA, coverage, SV interface |
+| `v2.0-fifo-sync` | 65fff7f | Parameterized, FSM, assertions, random TB, Python analysis |
+| `v2.0-fifo-async-gray` | 9d22c0d | Async dual-clock, Gray code, dual-flop sync, per-domain reset sync |
 
 ---
 

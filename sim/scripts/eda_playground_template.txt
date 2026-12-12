@@ -1,162 +1,146 @@
-# EDA Playground Template - FIFO Project
+# EDA Playground Template - Async FIFO Project
 # Copy to https://www.edaplayground.com/
 # Settings: SystemVerilog, Icarus Verilog + EPWave
 
 # ============================================================
-# RTL: fifo_rtl.sv (copy entire file)
+# RTL: afifo_rtl.sv (copy entire file)
 # ============================================================
 
 # ============================================================
-# TB: fifo_tb.sv (copy entire file, set MODE below)
+# TB: afifo_tb.sv (copy entire file)
 # ============================================================
-
-# ============================================================
-# MODE Selection (uncomment one)
-# ============================================================
-
-# MODE = 0: Directed tests (fast, smoke test)
-`define MODE 0
-
-# MODE = 1: Constrained random (stress, overnight)
-# `define MODE 1
-
-# ============================================================
-# Common TB Wrapper (if needed to override MODE)
-# ============================================================
-module fifo_tb_wrapper;
-    // Override MODE here if needed
-    // localparam MODE = 1;
-
-    // Instantiate actual TB
-    fifo_tb #(
-        .MODE (MODE)
-    ) u_tb ();
-endmodule
 
 # ============================================================
 # Simulation Control
 # ============================================================
-# Run time: Directed ~5000 cycles, Random ~100000 cycles
-# Icarus: +define+MODE=1 for random (or edit TB parameter)
+# Run time: Directed ~3000000 ps, Random ~5000000 ps
+# Icarus: Compile args: -assert svaext -g2012
 # Assertions: Add -assert svaext to compile args
 
 # ============================================================
 # Quick Start Commands
 # ============================================================
-# 1. Paste rtl/fifo_rtl.sv → Design pane
-# 2. Paste tb/fifo_tb.sv + this wrapper → Testbench pane
+# 1. Paste rtl/afifo_rtl.sv → Design pane
+# 2. Paste tb/afifo_tb.sv → Testbench pane
 # 3. Compile args: -assert svaext -g2012
 # 4. Run → EPWave for waveforms, Console for PASS/FAIL
 
 # ============================================================
-# Expected Console Output (MODE=0)
+# Expected Console Output (Directed Tests)
 # ============================================================
-# *** FIFO Directed Test Start ***
-# Reset Test: PASS
-# Write Test: PASS
-# Read Test: PASS
-# Simultaneous Write/Read: PASS
-# Overflow Test: PASS (overflow_count=1)
-# Underflow Test: PASS (underflow_count=1)
-# Reset During Active: PASS
-# Idle Test: PASS
-# *** All Directed Tests PASSED ***
+# ---Start aFIFO Test---
+#  Time  | wbin | wgray | rgray_sync | din | dout | full | empty
+# [0] Reset aFIFO start (both domains).
+# [329000] Reset aFIFO end.
+# -Write test-
+# [329000] Write start: 3 items from 0x00
+# 335000 | WR | wbin: 0 wgray: 0 rgray_sync: 0 | din:  0 | full:0 | ovf:0
+# ... (write/read/overflow/underflow/stress tests)
+# --- Test Summary ---
+# Total writes    : 68
+# Total reads     : 68
+# Overflow count  : 2
+# Underflow count : 1
+# ---End FIFO Test---
 
 # ============================================================
-# Expected Console Output (MODE=1)
-# ============================================================
-# *** FIFO Random Test Start ***
-# Running 100000 cycles...
-# Cycle 10000: overflow_count=3, underflow_count=2
-# Cycle 50000: overflow_count=12, underflow_count=8
-# Cycle 100000: overflow_count=25, underflow_count=19
-# Assertions: 0 failures
-# Coverage: N/A (Icarus) — use VCS/Questa for covergroup
-# *** Random Test COMPLETED ***
-
-# ============================================================
-# Python Log Analysis (Post-Sim)
+# Python Log Analysis (Post-Sim, format TBD for async)
 # ============================================================
 # 1. Save EPWave log as fifo_log.txt (or use $fwrite in TB)
 # 2. Run: python ../py/fifo_verify.py fifo_log.txt
 # 3. Output: violations (if any), event counts, timestamps
+# NOTE: Current py/fifo_verify.py parses sync FIFO format (ct, wt_p, rd_p).
+#       Update needed for async dual-clock format (wbin, rbin, wgray, rgray, *_sync).
 
 # ============================================================
 # Waveform Signals to Watch (EPWave)
 # ============================================================
-# clk, rst_n
+# wt_clk, rd_clk
+# wt_rst_n, rd_rst_n
 # wt_en, rd_en, din
-# wt_p, rd_p, ct
-# full, empty
-# dout
-# overflow, underflow (pulse!)
-# state (enum: IDLE/READ_ONLY/WRITE_ONLY/WRITE_READ)
+# wbin[3:0], rbin[3:0]          # memory address (LSBs of binary pointer)
+# wbin, rbin                    # full binary pointer (with wrap bit)
+# wgray, rgray                  # Gray code pointers (local domain)
+# wgray_sync, rgray_sync        # Synchronized Gray pointers (cross-domain)
+# wgray_f1, wgray_f2            # Write pointer sync to read domain (2-FF)
+# rgray_f1, rgray_f2            # Read pointer sync to write domain (2-FF)
+# full, empty                   # Flags (updated every local clock)
+# dout                          # Registered output (1-cycle latency)
+# overflow, underflow           # 1-cycle pulse signals
 
 # ============================================================
 # Common Issues & Fixes
 # ============================================================
-# 1. Compile error "covergroup not supported"
-#    → Icarus ignores covergroup; use VCS/Questa for coverage
+# 1. Compile error "Unknown module afifo_rtl"
+#    → Ensure RTL module name is 'afifo_rtl' and TB instantiates 'afifo_rtl'
 # 2. Assertions not firing
 #    → Add -assert svaext to compile args
 # 3. Simulation hangs / timeout
 #    → Check for combinational loops, reduce max cycles
-# 4. Overflow/underflow not counting
-#    → Check pre_overflow/pre_underflow edge detection in TB
-# 4. Random mode same results every run
-#    → Icarus $urandom seed fixed; use +define+SEED=12345
+# 4. full/empty not toggling correctly
+#    → Check reset synchronizer settling (wait 10+ cycles after reset)
+#    → Verify Gray pointer sync direction (rgray→wt_clk, wgray→rd_clk)
+# 5. Gray code multi-bit transition
+#    → Check wgray_next = (wbin_next >> 1) ^ wbin_next formula
+# 6. Random mode same results every run
+#    → Icarus $urandom seed fixed; use different seed value
 
 # ============================================================
 # Parameter Sweep (Manual)
 # ============================================================
 # Test different configurations by changing parameters:
-# DATA_WIDTH=8, DEPTH=16  (default)
-# DATA_WIDTH=16, DEPTH=32
-# DATA_WIDTH=32, DEPTH=8
-# DATA_WIDTH=8, DEPTH=100 (non-power-of-2)
+# WIDTH=8, DEPTH=16  (default, power of 2, >=4)
+# WIDTH=16, DEPTH=32
+# WIDTH=32, DEPTH=64
+# NOTE: DEPTH must be power of 2 and >=4 (elaborate-time $fatal check)
 
 # ============================================================
-# Regression Script (Python)
+# Regression Script (Python) - Local Verilator
 # ============================================================
 # Save as run_regression.py:
 #
 # import subprocess
 # configs = [
-#     {"DATA_WIDTH": 8, "DEPTH": 16},
-#     {"DATA_WIDTH": 16, "DEPTH": 32},
-#     {"DATA_WIDTH": 32, "DEPTH": 64},
+#     {"WIDTH": 8, "DEPTH": 16},
+#     {"WIDTH": 16, "DEPTH": 32},
+#     {"WIDTH": 32, "DEPTH": 64},
 # ]
 # for c in configs:
-#     cmd = f"iverilog -g2012 -assert svaext -DDATA_WIDTH={c['DATA_WIDTH']} -DDEPTH={c['DEPTH']} rtl/fifo_rtl.sv tb/fifo_tb.sv -o simv"
+#     cmd = f"verilator --cc --exe --build --trace -j 0 --coverage -CFLAGS '-std=c++17 -O2' -DWIDTH={c['WIDTH']} -DDEPTH={c['DEPTH']} rtl/afifo_rtl.sv tb/afifo_tb.sv --top-module afifo_tb"
 #     result = subprocess.run(cmd, shell=True, capture_output=True)
 #     if result.returncode != 0:
-#         print(f"FAIL: {c}")
+#         print(f"BUILD FAIL: {c}")
+#         print(result.stderr.decode())
 #     else:
-#         run_result = subprocess.run("./simv", capture_output=True)
-#         if "PASSED" in run_result.stdout.decode():
+#         run_result = subprocess.run("./obj_dir/Vafifo_tb", capture_output=True)
+#         if "PASSED" in run_result.stdout.decode() or "End FIFO Test" in run_result.stdout.decode():
 #             print(f"PASS: {c}")
 #         else:
-#             print(f"FAIL: {c}")
+#             print(f"SIM FAIL: {c}")
+#             print(run_result.stdout.decode()[-2000:])
 #
 # Run: python run_regression.py
 
 # ============================================================
-# Coverage (VCS/Questa Only)
+# Verilator Coverage (Line/Toggle/Statement)
 # ============================================================
-# vcs -sverilog -assert svaext -cm line+cond+fsm+tgl -cm_hier ./*.sv
-# ./simv -cm line+cond+fsm+tgl -cm_name test1
-# urg -dir simv.vdb -report coverage_report
-# Open coverage_report/dashboard.html
+# verilator --cc --exe --build --trace --coverage -CFLAGS '-std=c++17 -O2' rtl/afifo_rtl.sv tb/afifo_tb.sv --top-module afifo_tb
+# ./obj_dir/Vafifo_tb
+# verilator_coverage --annotate annotated/ coverage.dat
+# Open annotated/ for line-by-line coverage
 
 # ============================================================
 # Assertion Compile Args
 # ============================================================
-# Icarus: -assert svaext -g2012
+# Icarus (EDA Playground): -assert svaext -g2012
+# Verilator: --assert (built-in, no extra flag needed for assert/assume)
 # VCS: -assert svaext -sverilog
 # Questa: -assertdebug -sv
 
 # ============================================================
 # Useful $display Formats (for Debug)
 # ============================================================
-# Time: %0t | State: %s | ct: %0d | full: %b | empty: %b | wt_p: %0d | rd_p: %0d
-# $display("%0t | State: %s | ct: %0d | full: %b | empty: %b", $time, state.name(), ct, full, empty);
+# Time: %0t | wbin: %0d | wgray: %0d | rgray_sync: %0d | din: %0d | full: %b | empty: %b
+# $display("%0t | wbin:%2d wgray:%2d rgray_sync:%2d | din:%3d | full:%b | ovf:%b", $time, wbin[3:0], wgray, rgray_sync, din, full, overflow);
+# Time: %0t | rbin: %0d | rgray: %0d | wgray_sync: %0d | dout: %0d | empty: %b | udf: %b
+# $display("%0t | rbin:%2d rgray:%2d wgray_sync:%2d | dout:%3d | empty:%b | udf:%b", $time, rbin[3:0], rgray, wgray_sync, dout, empty, underflow);

@@ -1,5 +1,7 @@
 # Waveform Analysis - FIFO Project
 
+> **⚠️ 版本提示**：本文檔描述 **同步 FIFO v2.0 (v2.0-fifo-sync)** 時序分析。非同步 Gray-code FIFO (v2.0-fifo-async-gray) 時序 (雙時脈、Gray pointer、同步器延遲、CDC full/empty) 待補充。
+
 ## Key Waveform Screenshots (to capture in `sim/waveforms/`)
 
 | File | Scenario | Key Observations |

@@ -1,5 +1,7 @@
 # Design Decisions Log - FIFO Project
 
+> **⚠️ 版本提示**：本文檔記錄 **同步 FIFO v2.0 (v2.0-fifo-sync)** 設計決策 (DD-FIFO-001~009)。非同步 Gray-code FIFO (v2.0-fifo-async-gray) 新增決策 (CDC、Gray code、雙域 reset、非 2 冂次 DEPTH 等) 待補充。
+
 ## Decision Index
 
 | ID | Topic | Status | Date |

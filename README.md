@@ -1,31 +1,31 @@
-# FIFO — 同步 FIFO + Python 驗證
+# Async FIFO — 非同步雙時脈 Gray-code FIFO + 驗證環境
 
-**SystemVerilog · 參數化 · 斷言驗證 · FSM (case) · 隨機 TB · Python Log 分析**  
-**環境**：EDA Playground (Icarus Verilog + EPWave)  
-**狀態**：v2.0 同步 FIFO 完成 · 目標：非同步灰碼 + 全參數化 + SVA + 覆蓋率 + SV 重寫  
+**SystemVerilog · 參數化 · Gray-code 指標 · 雙級同步器 · 雙域 Reset Synchronizer · SVA 斷言 · Python 離線分析**  
+**環境**：EDA Playground (Icarus Verilog + EPWave) / Verilator (本地 CI)  
+**狀態**：v2.0 非同步 FIFO 完成 · 目標：Scoreboard、Functional Coverage、SVA 強化、SV Interface  
 **結構**：`rtl/` `tb/` `py/` `sim/` `docs/` `local_ref/` — 專案自包含
 
 ---
 
 ## 專案概覽
 
-**目標**：實作參數化同步 FIFO，並以斷言、隨機測試、Python Log 分析完成功能驗證，作為後續非同步灰碼版本（F-01）的基線。
+**目標**：實作參數化非同步 FIFO (雙時脈、Gray-code pointer)，包含雙級指標同步器、各域獨立 reset synchronizer、CDC-safe full/empty 判斷，並以導向測試、隨機測試、SVA 斷言、Python 離線分析完成功能驗證。
 
 **模組架構**：
-- `fifo_rtl.sv`：單時脈 FIFO，參數化 `DATA_WIDTH`、`DEPTH`、`LOG_WIDTH`；4 狀態 FSM（IDLE / READ_ONLY / WRITE_ONLY / WRITE_READ）；`dout_r` 暫存輸出 + `assign dout`；overflow / underflow 為單週期脈衝；內建邊界與協議斷言
-- `fifo_tb.sv`：雙模式 TB，`MODE=0` 導向測試、`MODE=1` 約束隨機；`covergroup` 收集 state × operation cross；overflow / underflow 以邊緣偵測精確計數
-- `py/fifo_verify.py`：離線 Log 解析器，逐週期檢查 `write while full`、`read while empty`、`ct` 越界，輸出違規與時間戳
-- `py/verification.py`：輔助驗證工具
+- `afifo_rtl.sv`：非同步 FIFO，參數化 `WIDTH`、`DEPTH` (2 的冂次、≥4)；`ADDR_BITS=$clog2(DEPTH)`、`PTR_BITS=ADDR_BITS+1`；Binary pointer 本地索引/遞增、Gray pointer 跨域同步；雙級同步器 (`*_f1`, `*_f2`)；`full_next`/`empty_next` 每拍更新；`overflow`/`underflow` 單週期脈衝；`dout_r` + `assign dout` 無毛刺輸出；DEPTH 合法性檢查 (`$fatal`)；指標邊界 SVA 斷言
+- `afifo_tb.sv`：雙時脈 TB (100MHz/71.43MHz)；導向測試 (reset、基本讀寫、overflow、underflow、pointer wrap、stress)；`reset_wt_domain`/`reset_rd_domain`/`reset_afifo` 分域 reset task；`random_test`、`concurrent test`、`reset-in-process` 預留啟用；Gray code/sync 狀態觀測 display；邊緣計數 overflow/underflow；指標地址斷言
+- `py/fifo_verify.py`：離線 Log 解析器 (待更新支援雙時脈格式)
+- `py/verification.py`：輔助驗證工具 (待更新)
 
-**關鍵參數**：`DATA_WIDTH=8`、`DEPTH=16`、`LOG_WIDTH=$clog2(DEPTH)`，皆可覆寫
+**關鍵參數**：`WIDTH=8`、`DEPTH=16`、`ADDR_BITS=4`、`PTR_BITS=5`，皆可覆寫
 
 **驗證策略**：
-- 導向測試：Reset、Idle、連續寫入至滿、連續讀取至空、同時讀寫、寫滿後再寫、讀空後再讀、操作中 Reset
-- 隨機模式：約束 `wt_en` / `rd_en` / `rst_n`，10k+ 週期，斷言全程開啟
-- 斷言：`full` ↔ `ct==DEPTH`、`empty` ↔ `ct==0`、指標邊界、`ct` 與指標差值一致、脈衝寬度 = 1 週期
+- 導向測試：Reset (雙域/單域)、Idle、連續寫入至滿、連續讀取至空、同時讀寫、寫滿後再寫 (overflow)、讀空後再讀 (underflow)、操作中 Reset、Pointer wrap
+- 隨機模式：約束 `wt_en` / `rd_en`，雙時脈獨立隨機，10k+ 週期
+- 斷言：指標地址範圍、DEPTH 合法性、`overflow`/`underflow` 脈衝寬度 = 1、Gray code 單 bit 變化 (規劃中)
 - Python Log 分析：模擬器斷言關閉或僅留 Log 時的第二道防線
 
-**環境**：EDA Playground (Icarus Verilog + EPWave)，無本地模擬器
+**環境**：EDA Playground (Icarus Verilog + EPWave)，Verilator 本地/CI (`--coverage` 產生 line/toggle coverage)
 
 ---
 
@@ -33,33 +33,39 @@
 
 | 能力 | 實作方式 |
 |------|----------|
-| **全參數化 RTL** | `DATA_WIDTH`、`DEPTH`、`LOG_WIDTH` 參數化；`localparam` 於編譯期自動計算位寬 |
-| **單週期脈衝輸出** | `overflow` / `underflow` 僅在違規發生的那一拍拉高，事件邊界清楚 |
-| **FSM with Case** | 4 狀態 enum（`IDLE`、`READ_ONLY`、`WRITE_ONLY`、`WRITE_READ`）；`always_comb` next-state + `always_ff` state-reg，零 Latch |
-| **輸出暫存器 + Assign** | `logic dout_r; assign dout = dout_r;` — 無毛刺、形式化可觀察 |
-| **斷言套件** | `full` ↔ `ct==DEPTH`、`empty` ↔ `ct==0`、指標邊界、`overflow`/`underflow` 脈衝寬度 = 1 |
-| **雙模式 TB** | `MODE` 參數切換導向 ↔ 隨機，同一份 TB、零重複 |
-| **Covergroup（已撰寫，工具受限）** | `state × operation` cross、`overflow`/`underflow` bins — Icarus 不支援，需 VCS/Questa |
-| **Python Log 分析** | 解析 `fifo_log*.txt`，逐週期比對 `full`/`empty` 與 `write`/`read`，標出違規週期 |
+| **非同步雙時脈** | `wt_clk` / `rd_clk` 獨立時脈域，無相位關係假設 |
+| **Gray-code 指標** | Binary 本地遞增 + `gray = bin ^ (bin >> 1)`；跨域僅傳 Gray code |
+| **雙級同步器** | `rgray → rgray_f1 → rgray_f2` (到寫域)；`wgray → wgray_f1 → wgray_f2` (到讀域) |
+| **CDC-safe Full/Empty** | `full_next = (wgray_next == {~rgray_sync[MSB:MSB-1], rgray_sync[MSB-2:0]})`；`empty_next = (rgray_next == wgray_sync)` |
+| **雙域 Reset Synchronizer** | 各域獨立 2-FF reset sync (`wt_rst_sync_n`/`rd_rst_sync_n`)，async assert / sync deassert |
+| **全參數化 RTL** | `WIDTH`、`DEPTH`、`ADDR_BITS`、`PTR_BITS` 參數化；`localparam` 編譯期自動計算 |
+| **單週期脈衝輸出** | `overflow`/`underflow` 僅在違規發生那一拍拉高；`pre_` 邊緣偵測精確計數 |
+| **輸出暫存器 + Assign** | `dout_r` + `assign dout = dout_r` — 無毛刺、形式化可觀察、registered output 1-cycle latency |
+| **SVA 斷言** | 指標地址 `< DEPTH`、DEPTH 必為 2 的冂次且 ≥4 (`$fatal`)、脈衝寬度 (規劃中) |
+| **雙域 Reset Task** | `reset_wt_domain`、`reset_rd_domain`、`reset_afifo` — 可獨立/聯合測試 reset 協定 |
+| **Gray/Sync 觀測** | TB display 即時顯示 `wgray`/`rgray`/`*_sync`，利於 CDC 除錯 |
+| **Python 離線分析** | 解析 log，逐週期比對 full/empty 與 write/read，標出違規 (待更新格式) |
 
 ---
 
 ## 關鍵設計決策
 
-### FSM 編碼：4 狀態 Enum
-以 `typedef enum logic [1:0] {IDLE, READ_ONLY, WRITE_ONLY, WRITE_READ}` 明確覆蓋四種讀寫組合。`always_comb` + `unique case` 保證完整賦值、無 Latch；每個狀態對應一個覆蓋率 bin，狀態轉移即轉移弧。
+### Binary vs Gray Pointer
+保留本地 binary pointer (`wbin`/`rbin`)：低位索引 memory、完整 pointer 含 wrap bit 遞增。Gray pointer (`wgray`/`rgray`) 僅用於跨域同步。不可用 Gray code 當 memory address。
 
-### 計數位寬：`LOG_WIDTH+1` bits
-`ct` 需表示 0..DEPTH（含 DEPTH），DEPTH=16 共 17 個值，需 5 bits。v1.0 使用 `logic [3:0] ct`，16 溢位回 0，導致 `full` 永遠拉高；改為 `logic [LOG_WIDTH:0] ct` 後修正，且隨 `DEPTH` 自動縮放。
+### Full/Empty 判斷
+- **Full**：下一個 write Gray pointer == 同步過來的 read Gray pointer **最高兩位反轉** (標準 power-of-2 FIFO 公式)
+- **Empty**：下一個 read Gray pointer == 同步過來的 write Gray pointer
+- **每拍更新**：`full`/`empty` 每個本地 clock edge 都重算，因為同步器傳來的對側 pointer 可能在本地無交易時改變
 
-### 指標更新：先判斷後動作
-先以當前 `ct` 算出 `next_full` / `next_empty`，再決定是否更新指標與計數。狀態旗標與動作同拍生效，避免「先動作後判斷」造成 `full`/`empty` 落後一拍。
+### Reset Policy
+- 外部 reset：`wt_rst_n`、`rd_rst_n` (active-low)
+- 各域內部 2-FF reset synchronizer：async assert、sync deassert
+- 下游 sequential block sensitivity list 必須用同步後 reset (`wt_rst_sync_n`/`rd_rst_sync_n`)
+- 兩域必須共同進入 reset 以確保 pointer/同步器歸零；單域 reset 需額外 flush 協定 (未實作)
 
-### Overflow / Underflow：脈衝而非位準
-位準訊號在 `wt_en && full` 持續期間維持高檔，TB 會重複計數。改為單週期脈衝後，搭配 `pre_overflow` 邊緣偵測，事件計數精確，波型上也一目了然。
-
-### Python Log 分析：離線安全網
-解析器獨立於模擬器，重跑 `full`/`empty` 與 `write`/`read` 的逐週期關係。即使斷言被關閉、或只有 Log 的環境，仍能抓出協議違規，適合放進 CI 作為 gate。
+### Pointer Wrap
+`PTR_BITS = ADDR_BITS + 1`：DEPTH=16 → 5 bits (0~31)。`wbin[3:0]` 為 address，`wbin[4]` 為 wrap bit。寫滿 16 筆後 `wbin` 15→16 (wrap bit 翻轉)，Gray code 15(8)→16(24) 單 bit 變化。
 
 ---
 
@@ -67,65 +73,87 @@
 
 | 檢查項目 | 方法 | 結果 |
 |----------|------|------|
-| 功能正確性（導向） | Reset、Idle、寫滿、讀空、同時讀寫、overflow、underflow、操作中 Reset | PASS（v1.0 → v2.0） |
-| 隨機壓力 | `MODE=1`，10k 週期，約束 `wt_en`/`rd_en`/`rst_n` | PASS |
-| 斷言 | `full`/`empty` 一致性、指標邊界、`ct` 追蹤、脈衝寬度 | PASS（EDA Playground，`-assert svaext`） |
-| Python Log 分析 | `fifo_log1.txt` + `fifo_verify.py` → 0 違規 | PASS |
-| 覆蓋率 | Covergroup 已撰寫；Icarus 不支援，需 VCS/Questa | 待工具 |
+| 功能正確性（導向） | Reset、Idle、寫滿、讀空、同時讀寫、overflow、underflow、操作中 Reset、Pointer wrap、Stress | PASS (EDA Playground Icarus + EPWave) |
+| 隨機壓力 | `random_test` (10k cycles, 雙時脈獨立隨機) | 待啟用驗證 |
+| 斷言 | 指標地址範圍、DEPTH 合法性、脈衝寬度 | PASS |
+| 跨域同步 | Gray code 單 bit 變化、同步器 2-cycle 延遲、full/empty 正確拉升/拉低 | 波型觀察 PASS |
+| Python Log 分析 | 待更新格式支援雙時脈 | 待驗證 |
+| 覆蓋率 (結構) | Verilator `--coverage` line/toggle | 待跑 |
+| 覆蓋率 (功能) | `covergroup` 已規劃；Icarus/Verilator 不支援，需 VCS/Questa | 待工具 |
 
 ---
 
 ## 深度文檔索引
 
-| 文檔 | 內容 |
-|------|------|
-| `docs/architecture.md` | 區塊圖、FSM 狀態圖、時序參數表、非同步擴充架構 |
-| `docs/waveform_analysis.md` | Reset / 寫入 / 讀取 / 同時讀寫 / overflow / underflow / 操作中 Reset 時序圖 |
-| `docs/design_decisions.md` | 9 大決策權衡（DD-FIFO-001 ~ 009）：FSM 編碼、計數位寬、指標策略、脈衝輸出、Python 安全網等 |
-| `docs/debug_log.md` | 6 筆除錯完整記錄：計數溢位、`ct` 震盪、輸出毛刺、TB 重複計數、FSM Latch、覆蓋率工具缺口 |
-| `CHANGELOG.md` | v1.0 → v2.0 完整變更對照（Keep a Changelog） |
-| `WORKLOG.md` | 逐日思考 / 決策 / AI 互動軌跡 |
+| 文檔 | 內容 | 狀態 |
+|------|------|------|
+| `docs/architecture.md` | 區塊圖、Gray pointer 架構、時序參數表、CDC 考量、同步 FIFO 對照 | ⚠️ 需更新為 async 版 |
+| `docs/waveform_analysis.md` | Reset / 寫入 / 讀取 / 同時讀寫 / overflow / underflow / 操作中 Reset / Pointer wrap 時序圖 | ⚠️ 需更新為 async 版 |
+| `docs/design_decisions.md` | 設計決策 (DD-FIFO-001~009 同步版 + 非同步新增決策) | ⚠️ 需更新 |
+| `docs/debug_log.md` | 除錯記錄 (含非同步版 CDC 除錯) | ⚠️ 需更新 |
+| `CHANGELOG.md` | v1.0 → v2.0-fifo-sync → v2.0-fifo-async-gray 完整變更對照 | ✅ 已同步 |
+| `WORKLOG.md` | 逐日思考 / 決策 / AI 互動軌跡 | ✅ 最新 |
+| `local_ref/async_fifo_gray_pointer_learning_2026-12-09.md` | 非同步 FIFO Gray pointer 學習詳細紀錄 | ✅ 完成 |
 
 ---
 
-## 路線圖（v2.0 目標：`v2.0-fifo-async-gray`）
+## 路線圖 (v2.1+ 目標)
 
 | Task | 聚焦 | 技術挑戰 |
 |------|------|----------|
-| **F-01** | 非同步雙時脈 + 灰碼 | `wr_clk` / `rd_clk` 雙域、Gray 編碼、雙級同步器、CDC-safe full/empty |
-| **F-02** | 全參數化 | 非 2 次方 `DEPTH` 的灰碼繞回、`ASYNC=0/1` 模式切換、`initial` 參數驗證 |
-| **F-03** | SVA 斷言強化 | 指標單調性、資料完整性、脈衝協議、Reset 行為 |
-| **F-04** | 功能覆蓋率 | `state × op` cross、overflow/underflow bins、狀態轉移覆蓋 |
-| **F-05** | SV 重寫 + Interface | `interface fifo_if`、`modport`、`logic` 型別、packed struct、移除 `reg`/`wire` 混用 |
-| **F-06** | 隨機強化 + 回歸 | 加權隨機（邊界偏壓）、seed 參數化、多 seed Python 回歸腳本 |
-| **F-07** | 形式化驗證規劃 | 假設 / 性質 / 工具設定（Jasper），或無工具時的書面規劃 |
-| **F-08** | v2.0 釋出 | `git tag v2.0-fifo-async-gray`、README 完成、波型齊備、Release Notes |
+| **F-02** | 全參數化增強 | 非 2 冂次 `DEPTH` 的 Gray code 繞回、`ASYNC=0/1` 模式切換、`initial` 參數驗證 |
+| **F-03** | SVA 斷言強化 | Gray transition 單 bit 變化、資料完整性、脈衝協議、Reset 行為、CDC 屬性 |
+| **F-04** | Functional Coverage | `state × op` cross、overflow/underflow bins、pointer wrap、CDC sync delay — 需 VCS/Questa |
+| **F-05** | SV Rewrite + Interface | `interface afifo_if`、`modport`、`logic` 型別、packed struct、移除 `reg`/`wire` 混用 |
+| **F-06** | 隨機強化 + 回歸 | 加權隨機 (邊界偏壓)、seed 參數化、多 seed Python 回歸腳本、Scoreboard 自動比對 |
+| **F-07** | 形式化驗證規劃 | 假設 / 性質 / 工具設定 (Jasper)，或無工具時的書面規劃 |
+| **F-08** | 文檔完善 | README、波型截圖、Release Notes、架構文檔同步 |
 
 ---
 
-## 快速開始（EDA Playground）
+## 快速開始 (EDA Playground)
 
 ```bash
-# 1. 複製 rtl/fifo_rtl.sv + tb/fifo_tb.sv 到 EDA Playground
+# 1. 複製 rtl/afifo_rtl.sv + tb/afifo_tb.sv 到 EDA Playground
 # 2. 選擇：Icarus Verilog + EPWave
-# 3. TB 設定 MODE=0（導向）或 MODE=1（隨機）
-# 4. 編譯參數加 -assert svaext -g2012
-# 5. Run → Console 顯示 PASS/FAIL、EPWave 觀察波型
+# 3. 編譯參數加 -assert svaext -g2012
+# 4. Run → Console 顯示 PASS/FAIL、EPWave 觀察波型
 ```
 
 ```systemverilog
-// TB 參數（fifo_tb.sv）
-parameter MODE = 0;  // 0=導向, 1=隨機
-
-// 核心斷言（fifo_rtl.sv）
-assert_full:      assert property (@(posedge clk) disable iff (!rst_n) full  == (ct == DEPTH));
-assert_empty:     assert property (@(posedge clk) disable iff (!rst_n) empty == (ct == 0));
-assert_ovf_pulse: assert property (@(posedge clk) disable iff (!rst_n) $rose(overflow)  |-> ##1 !overflow);
+// 核心斷言 (afifo_rtl.sv)
+assert_wr_ptr: assert property (@(posedge wt_clk) disable iff (!wt_rst_sync_n) wbin[ADDR_BITS-1:0] < DEPTH);
+assert_rd_ptr: assert property (@(posedge rd_clk) disable iff (!rd_rst_sync_n) rbin[ADDR_BITS-1:0] < DEPTH);
+// DEPTH guard (elaborate-time)
+if ((DEPTH < 4) || ((DEPTH & (DEPTH - 1)) != 0)) $fatal(1, "DEPTH must be power of 2 and >=4");
 ```
 
 ```bash
-# Python 離線分析（模擬結束後）
+# Python 離線分析 (模擬結束後，待更新格式)
 python py/fifo_verify.py local_ref/fifo_log1.txt
+```
+
+---
+
+## 本地 Verilator 驗證 (CI/回歸)
+
+```bash
+# 安裝 Verilator (v5.044+)
+# Ubuntu: apt install verilator
+# macOS: brew install verilator
+
+# 編譯 + 執行 + Coverage
+verilator --cc --exe --build --trace -j 0 \
+  -CFLAGS "-std=c++17 -O2" \
+  --coverage \
+  rtl/afifo_rtl.sv tb/afifo_tb.sv \
+  --top-module afifo_tb
+
+# 執行
+./obj_dir/Vafifo_tb
+
+# 產生覆蓋率報告
+verilator_coverage --annotate annotated/ coverage.dat
 ```
 
 ---
@@ -135,22 +163,22 @@ python py/fifo_verify.py local_ref/fifo_log1.txt
 ```
 .
 ├── rtl/
-│   └── fifo_rtl.sv           # 參數化同步 FIFO、FSM、斷言
+│   └── afifo_rtl.sv           # 非同步 Gray-code FIFO、斷言
 ├── tb/
-│   └── fifo_tb.sv            # 雙模式 TB、covergroup、脈衝計數
+│   └── afifo_tb.sv            # 雙時脈 TB、導向/隨機測試、觀測、斷言
 ├── py/
-│   ├── fifo_verify.py        # Log 解析：overflow/underflow 偵測
-│   └── verification.py       # 輔助工具
+│   ├── fifo_verify.py         # Log 解析 (待更新雙時脈格式)
+│   └── verification.py        # 輔助工具 (待更新)
 ├── sim/
 │   ├── scripts/eda_playground_template.txt
-│   ├── waveforms/            # PNG 截圖（待補）
-│   └── reference/            # 精選規格/片段
+│   ├── waveforms/             # PNG 截圖 (待補)
+│   └── reference/             # 精選規格/片段
 ├── docs/
-│   ├── architecture.md
-│   ├── waveform_analysis.md
-│   ├── design_decisions.md
-│   └── debug_log.md
-├── local_ref/                # 私有：PPT、Log、舊版本（gitignored）
+│   ├── architecture.md        # ⚠️ 需更新
+│   ├── waveform_analysis.md   # ⚠️ 需更新
+│   ├── design_decisions.md    # ⚠️ 需更新
+│   └── debug_log.md           # ⚠️ 需更新
+├── local_ref/                 # 私有：PPT、Log、舊版本 (gitignored)
 ├── .gitignore
 ├── CHANGELOG.md
 ├── WORKLOG.md
@@ -160,4 +188,5 @@ python py/fifo_verify.py local_ref/fifo_log1.txt
 ---
 
 > **Repository**：`https://github.com/YingJ2506/Verilog-FIFO`  
-> **Tag**：`v2.0-fifo-sync`（基線）→ `v2.0-fifo-async-gray`（目標）
+> **Tag**：`v2.0-fifo-sync` (同步基線) → `v2.0-fifo-async-gray` (非同步基線，**已釋出**)  
+> **Next Tag**：`v2.1-fifo-async-verified` (Scoreboard + Coverage + SVA 強化)

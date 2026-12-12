@@ -1,5 +1,7 @@
 # Architecture Documentation - FIFO Project
 
+> **⚠️ 版本提示**：本文檔描述 **同步 FIFO v2.0 (v2.0-fifo-sync)** 架構。非同步 Gray-code FIFO (v2.0-fifo-async-gray) 架構文檔待更新，參考 `README.md`、`local_ref/async_fifo_gray_pointer_learning_2026-12-09.md`、`WORKLOG.md` 2026-12-09/12-12 記錄。
+
 ## System Overview (v2.0 Sync)
 
 ```
