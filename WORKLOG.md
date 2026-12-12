@@ -77,6 +77,37 @@
 ### 待驗證
 - [ ] EDA Playground 編譯通過 (Icarus + `-assert svaext -g2012`)
 - [ ] Directed test 全部 PASS
+- [ ] Scoreboard 自動 PASS/FAIL
+- [ ] 啟用 random/concurrent test 驗證壓力場景
+
+---
+
+## 2026-12-12 | Scoreboard 加入 TB (自動化 PASS/FAIL)
+
+**目標**：在 `tb/afifo_tb.sv` 加入 SystemVerilog Scoreboard class，取代人工查看 `$display` 判斷 PASS/FAIL。
+
+### 修改內容
+1. **新增 `afifo_scoreboard` class**：
+   - `wr_q [$]`：write domain 佇列，預期資料進隊
+   - `write_predict(data)`：寫端 `wt_en && !full` 時進隊
+   - `check_read(actual)`：讀端 `rd_en && !empty` 時出隊比對 `dout`
+   - `clear()`：重置佇列與錯誤計數（配合 `reset_afifo` 呼叫）
+   - `report()`：列出 total compared、errors、remaining queue、PASS/FAIL 結果
+2. **TB 連接**：
+   - `always @(posedge wt_clk)`：`wt_en && !full` → `sb.write_predict(din)`
+   - `always @(posedge rd_clk)`：`rd_en && !empty` → `#1; sb.check_read(dout)`（#1 讓 registered output NBA 穩定）
+3. **測試流程**：`reset_afifo()` 結尾呼叫 `sb.clear()`，確保各測試階段獨立
+4. **結束報告**：`$finish` 前呼叫 `sb.report()`，輸出 Scoreboard PASS/FAIL
+
+### 驗證目標
+- 資料完整性：每筆寫入資料與讀出資料一致、順序正確
+- 自動化判斷：不靠人工查看波型，Scoreboard 自動 PASS/FAIL
+- 雙時脈：write queue 在 `wt_clk` 進隊、read check 在 `rd_clk` 出隊
+
+### 待驗證
+- [ ] EDA Playground 編譯通過 (Icarus + `-assert svaext -g2012`)
+- [ ] Directed test 全部 PASS
+- [ ] Scoreboard 自動 PASS/FAIL
 - [ ] 啟用 random/concurrent test 驗證壓力場景
 
 ---

@@ -3,8 +3,8 @@
 module afifo_tb #(
   parameter DEPTH = 16,
   parameter WIDTH = 8,
-  parameter WT_CLK_PERIOD = 10,		// 100 MHz
-  parameter RD_CLK_PERIOD = 14		// 71.43 MHz
+  parameter WT_CLK_PERIOD = 10,
+  parameter RD_CLK_PERIOD = 14
 )();
   logic wt_clk, rd_clk;
   logic wt_rst_n, rd_rst_n;
@@ -22,6 +22,53 @@ module afifo_tb #(
   int underflow_count = 0;
   logic pre_overflow = 0;  
   logic pre_underflow = 0;
+  
+  
+  // scoreboard
+  class afifo_scoreboard;
+    logic [WIDTH-1:0] wr_q [$];
+    int errors = 0;
+    int total_compared = 0;
+    
+    function void write_predict(input logic [WIDTH-1:0] data);
+      wr_q.push_back(data);
+    endfunction
+    
+    function void check_read(input logic [WIDTH-1:0] actual);
+      if (wr_q.size() == 0) begin
+        $display("[%0t] SCOREBOARD ERROR: no expected data, actual=%0h", $time, actual);
+        errors++;
+      end else begin
+        logic [WIDTH-1:0] expected = wr_q.pop_front();
+        if (expected !== actual) begin
+          $display("[%0t] SCOREBOARD ERROR: expected=%0h actual=%0h", $time, expected, actual);
+          errors++;
+        end
+        total_compared++;
+      end
+    endfunction
+    
+    function void clear();
+      wr_q.delete();
+      errors = 0;
+      total_compared = 0;
+    endfunction
+    
+    function void report();
+      $display("========================================");
+      $display("Scoreboard Report:");
+      $display("  Total compared : %0d", total_compared);
+      $display("  Errors         : %0d", errors);
+      $display("  Remaining q    : %0d", wr_q.size());
+      if (errors == 0 && wr_q.size() == 0)
+        $display("  RESULT: PASS");
+      else
+        $display("  RESULT: FAIL");
+      $display("========================================");
+    endfunction
+  endclass
+  
+  afifo_scoreboard sb = new();
   
   
   // instance module
@@ -168,9 +215,9 @@ module afifo_tb #(
     #duration;
     wt_rst_n = 1;
     rd_rst_n = 1;
-    // wait for reset synchronizers to settle
     repeat(10) @(posedge wt_clk);
     repeat(10) @(posedge rd_clk);
+    sb.clear();
     $display("[%0t] Reset aFIFO end.", $time);
   endtask
       
@@ -241,6 +288,7 @@ module afifo_tb #(
     wait_rd_cycles(5);
     
     #100;
+    sb.report();
     $display("--- Test Summary ---");
     $display("========================================");
     $display("Total writes    : %0d", write_count);
@@ -260,6 +308,21 @@ module afifo_tb #(
   
   always @(posedge rd_clk) begin
     if (rd_en && !empty) read_count++;
+  end
+  
+  // scoreboard: predict write data
+  always @(posedge wt_clk) begin
+    if (wt_en && !full) begin
+      sb.write_predict(din);
+    end
+  end
+  
+  // scoreboard: check read data
+  always @(posedge rd_clk) begin
+    if (rd_en && !empty) begin
+      #1;
+      sb.check_read(dout);
+    end
   end
   
   // Display write operations
