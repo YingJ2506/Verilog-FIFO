@@ -1,20 +1,20 @@
 `timescale 1ns/1ps
 
-module afifo_tb_1 #(
+module afifo_tb #(
   parameter DEPTH = 16,
   parameter WIDTH = 8,
-  parameter WT_CLK_PERIOD = 10,		// 1s/10ns = 100 Mhz
-  parameter RD_CLK_PERIOD = 14		// 1s/14ns = 71.43Mhz
+  parameter WT_CLK_PERIOD = 10,		// 100 MHz
+  parameter RD_CLK_PERIOD = 14		// 71.43 MHz
 )();
   logic wt_clk, rd_clk;
-  logic wt_rst, rd_rst;
+  logic wt_rst_n, rd_rst_n;
   logic wt_en, rd_en;
   logic [WIDTH-1:0]din, dout;
   logic full, empty;
   logic overflow, underflow;
   
-  logic [31:0] seed = 111; //set seed
-  logic [WIDTH-1:0] test_data = '0;   // all bits are 0
+  logic [31:0] seed = 111;
+  logic [WIDTH-1:0] test_data = '0;
   
   int write_count = 0;
   int read_count = 0;
@@ -25,15 +25,15 @@ module afifo_tb_1 #(
   
   
   // instance module
-  afifo_rtl_1 dut1 (.wt_clk(wt_clk),
-                    .wt_rst(wt_rst),
+  afifo_rtl dut1 (.wt_clk(wt_clk),
+                    .wt_rst_n(wt_rst_n),
                     .wt_en(wt_en),
                     .din(din),
                     .full(full),
                     .overflow(overflow),
                     
                     .rd_clk(rd_clk),
-                    .rd_rst(rd_rst),
+                    .rd_rst_n(rd_rst_n),
                     .rd_en(rd_en),
                     .dout(dout),
                     .empty(empty),
@@ -62,13 +62,13 @@ module afifo_tb_1 #(
   
   task automatic write_continue (input int count, input [WIDTH-1:0] start_data = 0);
     logic [WIDTH-1:0] data;
-    data = (start_data == 0) ? test_data : start_data;  // for input num or default from 0
+    data = (start_data == 0) ? test_data : start_data;
     $display("[%0t] Write start: %0d items from 0x%02h", $time, count, data);
     repeat(count) begin
       write_single(data);
       data = data + 1;
     end
-    test_data = data;  		// for tracking num when stop
+    test_data = data;
     $display("[%0t] Write end", $time);
   endtask
   
@@ -101,16 +101,16 @@ module afifo_tb_1 #(
     int wt_count = 0;
     int rd_count = 0;
     
-    $display("[%0t] Random test start: wt_cycle=%0d, rd_cycle=%0d", $time, wt_cycle, rd_cycle);  
+    $display("[%0t] Random test start: wt_cycle=%0d, rd_cycle=%0d", $time, wt_cycle, rd_cycle);
     
-    fork		// write & read at the same time
+    fork
       begin
         wt_en = 0;
         while (wt_count < wt_cycle) begin
           @(posedge wt_clk);
-          do_write = ($urandom(seed) % 2 == 0) && !full;    // 50% do write & must not in full
+          do_write = ($urandom(seed) % 2 == 0) && !full;
           if (do_write) begin
-            rand_data = ($urandom(seed)) & ((1<<WIDTH) - 1); // random-32bits data + AND mask lock in WIDTH
+            rand_data = ($urandom(seed)) & ((1<<WIDTH) - 1);
             wt_en = 1;
             din = rand_data;
           end else begin
@@ -139,30 +139,54 @@ module afifo_tb_1 #(
     
   endtask
   
+  task automatic reset_wt_domain (input int duration = 50);
+    $display("[%0t] Reset write domain start.", $time);
+    wt_rst_n = 0;
+    wt_en = 0;
+    #duration;
+    wt_rst_n = 1;
+    #50;
+    $display("[%0t] Reset write domain end.", $time);
+  endtask
+  
+  task automatic reset_rd_domain (input int duration = 50);
+    $display("[%0t] Reset read domain start.", $time);
+    rd_rst_n = 0;
+    rd_en = 0;
+    #duration;
+    rd_rst_n = 1;
+    #50;
+    $display("[%0t] Reset read domain end.", $time);
+  endtask
+  
   task automatic reset_afifo (input int duration = 50);
-    $display("[%0t] Reset afifo start.", $time);
-    wt_rst = 1;
-    rd_rst = 1;
+    $display("[%0t] Reset aFIFO start (both domains).", $time);
+    wt_rst_n = 0;
+    rd_rst_n = 0;
     wt_en = 0;
     rd_en = 0;
     #duration;
-    wt_rst = 0;
-    rd_rst = 0;
-    #50;
-    $display("[%0t] Reset afifo end.", $time);
+    wt_rst_n = 1;
+    rd_rst_n = 1;
+    // wait for reset synchronizers to settle
+    repeat(10) @(posedge wt_clk);
+    repeat(10) @(posedge rd_clk);
+    $display("[%0t] Reset aFIFO end.", $time);
   endtask
-    
+      
   // tb
   initial begin  
-    $dumpfile("afifo_tb_1.vcd");
+    $dumpfile("afifo_tb.vcd");
     $dumpvars(0, dut1);
     
     $display("---Start aFIFO Test---");
-    $display(" Time  | ct | wt_p | rd_p | din | dout | full | empty");
-
+    $display(" Time  | wbin | wgray | rgray_sync | din | dout | full | empty");
+  
     wt_en = 0;
     rd_en = 0;
     din = 0;
+    wt_rst_n = 0;
+    rd_rst_n = 0;
     
     // reset
     reset_afifo(100);
@@ -176,7 +200,7 @@ module afifo_tb_1 #(
     wait_rd_cycles(5);
     // overflow test
     $display("-Overflow test-"); 
-    write_continue(DEPTH);       
+    write_continue(DEPTH);
     write_single(66);
     wait_wt_cycles(5);
     // underflow test
@@ -193,7 +217,7 @@ module afifo_tb_1 #(
 //         read_continue(4);
 //       end
 //     join
-//     wait_wt_cycles(5);   
+//     wait_wt_cycles(5);
     // random test
 //     $display("-random test-");
 //     random_test(10,10);
@@ -204,7 +228,7 @@ module afifo_tb_1 #(
 //       write_continue(5,77);
 //       begin
 //         wait_wt_cycles(5);
-//         reset_afifo(30);
+//         reset_wt_domain(30);
 //       end
 //     join
 //     wait_wt_cycles(5);
@@ -215,7 +239,6 @@ module afifo_tb_1 #(
     wait_wt_cycles(5);
     read_continue(DEPTH);
     wait_rd_cycles(5);
-
     
     #100;
     $display("--- Test Summary ---");
@@ -224,9 +247,9 @@ module afifo_tb_1 #(
     $display("Total reads     : %0d", read_count);
     $display("Overflow count  : %0d", overflow_count);
     $display("Underflow count : %0d", underflow_count);
-    $display("========================================");    
+    $display("========================================");
     $display("\n---End FIFO Test---");
-    $finish;  
+    $finish;
   end
   
   
@@ -242,20 +265,20 @@ module afifo_tb_1 #(
   // Display write operations
   always @(posedge wt_clk) begin
     if (wt_en) begin
-      $display("%6t | WR | wt_p:%2d | din:%3d | full:%b | ovf:%b | wt_ct:%2d", 
-               $time, dut1.wt_p, din, full, overflow, dut1.wt_ct);
+      $display("%6t | WR | wbin:%2d wgray:%2d rgray_sync:%2d | din:%3d | full:%b | ovf:%b",
+               $time, dut1.wbin[3:0], dut1.wgray, dut1.rgray_sync, din, full, overflow);
     end
   end
   
   // Display read operations
   always @(posedge rd_clk) begin
     if (rd_en) begin
-      $display("%6t | RD | rd_p:%2d | dout:%3d | empty:%b | udf:%b | rd_ct:%2d", 
-               $time, dut1.rd_p, dout, empty, underflow, dut1.rd_ct);
+      $display("%6t | RD | rbin:%2d rgray:%2d wgray_sync:%2d | dout:%3d | empty:%b | udf:%b",
+               $time, dut1.rbin[3:0], dut1.rgray, dut1.wgray_sync, dout, empty, underflow);
     end
   end
   
-  // count overflow/underflow  (Count only switch on)
+  // count overflow/underflow (edge detect)
   always_ff @(posedge wt_clk) begin 
     if (overflow && !pre_overflow) overflow_count <= overflow_count + 1;
     pre_overflow <= overflow;
@@ -264,20 +287,20 @@ module afifo_tb_1 #(
   always_ff @(posedge rd_clk) begin 
     if (underflow && !pre_underflow) underflow_count <= underflow_count + 1;
     pre_underflow <= underflow;
-  end  
+  end
   
-  // assert
+  // assertions
   always @(posedge wt_clk) begin
-    if (!wt_rst) begin
-      assert (dut1.wt_p <= DEPTH) 
-        else $error("Write counter overflow at time %t", $time);
+    if (wt_rst_n) begin
+      assert (dut1.wbin[3:0] < DEPTH)
+        else $error("Write pointer address overflow at time %t", $time);
     end
   end
   
   always @(posedge rd_clk) begin
-    if (!rd_rst) begin
-      assert (dut1.rd_p <= DEPTH) 
-        else $error("Read counter overflow at time %t", $time);
+    if (rd_rst_n) begin
+      assert (dut1.rbin[3:0] < DEPTH)
+        else $error("Read pointer address overflow at time %t", $time);
     end
   end
   
