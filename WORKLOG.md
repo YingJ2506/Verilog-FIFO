@@ -105,10 +105,46 @@
 - 雙時脈：write queue 在 `wt_clk` 進隊、read check 在 `rd_clk` 出隊
 
 ### 待驗證
-- [ ] EDA Playground 編譯通過 (Icarus + `-assert svaext -g2012`)
-- [ ] Directed test 全部 PASS
-- [ ] Scoreboard 自動 PASS/FAIL
-- [ ] 啟用 random/concurrent test 驗證壓力場景
+- [ ] EDA Playground 編譯通過 (Icarus + `-assert svaext -g2012`) — 已驗證
+- [ ] Directed test 全部 PASS — 已驗證
+- [ ] Scoreboard 自動 PASS/FAIL — 已驗證
+- [ ] 啟用 random/concurrent test 驗證壓力場景 — 已暫停，優先推進下一個設計
+
+---
+
+## 2026-12-12 | Verilator 本地驗證完成，專案結案門檻達成
+
+**目標**：在本地 Verilator 環境驗證 RTL 編譯與模擬功能，確認 afifo_1 可結案進入下一個設計。
+
+### 驗證結果
+- **編譯**：`verilator --prefix Vsim --binary --build-jobs 0 --build --trace-vcd --quiet-build -Wno-fatal --timescale 1ns/1ns design.sv testbench.sv` 通過
+- **模擬**：`obj_dir/Vsim --lint-only` 執行完畢，`$finish at 3us`
+- **Scoreboard**：Total compared: 16，Errors: 0，Remaining q: 0，**RESULT: PASS**
+- **波型**：VCD 檔案 `afifo_tb.vcd` 已產生，可在 EPWave/GTKWave 開啟
+
+### Verilator Warning 處理決策
+共 7 個 `WIDTHEXPAND` / `WIDTHTRUNC` warning，全部屬於 Verilog 隱性位元寬度對齊，**不影響功能正確性**。
+- `design.sv:43` `wbin_next = wbin + wt_fire` (1-bit 隱性擴展到 5-bit)
+- `design.sv:93` `rbin_next = rbin + rd_fire` (同上)
+- `design.sv:153/161` `assert (wbin[3:0] < DEPTH)` / `assert (rbin[3:0] < DEPTH)` (4-bit vs 32-bit parameter)
+- `testbench.sv:160` `rand_data = ($urandom(seed)) & ((1<<WIDTH)-1)` (32-bit 截斷到 8-bit)
+- `testbench.sv:358/365` `assert (dut1.wbin[3:0] < DEPTH)` / `assert (dut1.rbin[3:0] < DEPTH)` (同上)
+
+**決策**：先不補寫位寬顯式轉換，保留為面試/技術討論素材（可說明「我知道位寬問題，選擇先不強迫改，因為不影響功能」）。
+
+### 進階測試暫停
+TB 中 `random_test`、`concurrent read/write`、`reset-in-process` 保留註解狀態，優先推進下一個設計 (UART_1 / Counter_uvm_1)，後續若需壓力驗證再回頭解開。
+
+### 結案門檻達成
+| 項目 | 狀態 |
+|------|------|
+| RTL 編譯無錯誤 | ✅ |
+| Directed Test 功能正確 | ✅ |
+| Scoreboard 自動 PASS | ✅ |
+| Verilator 可執行 + VCD 波型 | ✅ |
+| Git Tag `v2.0-fifo-async-gray` 已推送 | ✅ |
+
+可結案，進入下一個設計。
 
 ---
 

@@ -16,7 +16,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - **Parameterization**: `WIDTH`, `DEPTH`, auto-computed `ADDR_BITS=$clog2(DEPTH)`, `PTR_BITS=ADDR_BITS+1`
 - **SVA Assertions**: Pointer address bounds (`wbin[ADDR_BITS-1:0] < DEPTH`, `rbin[ADDR_BITS-1:0] < DEPTH`)
 - **Dual-Domain TB**: 100MHz/71.43MHz clocks; directed tests (reset, basic, ovf/udf, wrap, stress); per-domain reset tasks; Gray/sync observation display
+- **Scoreboard**: SystemVerilog `afifo_scoreboard` class with write queue (`wr_q [$]`), `write_predict`/`check_read`/`clear`/`report`, automatic PASS/FAIL result, `#1` NBA settle handling for registered output
 - **Random/Concurrent Tests**: `random_test`, `concurrent read/write`, `reset-in-process` (commented, ready to enable)
+- **Verilator Verification**: Compile, simulation, and VCD waveform generation verified locally on Verilator 5.044; 7 `WIDTHEXPAND`/`WIDTHTRUNC` warnings acknowledged as implicit bit-width extension/truncation, non-functional, deferred for coding-style discussion
+- **EDA Playground**: Project saved at `https://www.edaplayground.com/x/Fxqt` for demonstration and continued verification
 
 ### Fixed
 - **Reset Synchronizer Sensitivity**: Downstream blocks now use synced reset (`wt_rst_sync_n`/`rd_rst_sync_n`) in sensitivity list

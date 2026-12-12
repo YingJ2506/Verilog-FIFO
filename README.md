@@ -113,6 +113,9 @@
 
 ## 快速開始 (EDA Playground)
 
+- **專案儲存頁面**：`https://www.edaplayground.com/x/Fxqt`  
+  開啟後可直接查看此專案在 EDA Playground 上的 RTL 與 TB 檔案，供後續繼續驗證或展示使用。
+
 ```bash
 # 1. 複製 rtl/afifo_rtl.sv + tb/afifo_tb.sv 到 EDA Playground
 # 2. 選擇：Icarus Verilog + EPWave
